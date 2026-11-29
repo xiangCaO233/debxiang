@@ -96,7 +96,7 @@ def make_repository(pool, site, state, manifest):
     (site / "SHA256SUMS").write_text("\n".join(sums) + "\n")
     (site / "index.html").write_text(
         '<!doctype html><meta charset="utf-8"><title>debxiang APT repository</title>'
-        '<h1>debxiang</h1><p>Debian trixie / amd64: uv, zig, zig-stable, ghostty, chatgpt, codex-cli, clash-verge.</p>'
+        '<h1>debxiang</h1><p>Debian trixie / amd64: uv, zig, zig-stable, ghostty, chatgpt, codex-cli, clash-verge, llvm-mingw.</p>'
         '<p><a href="debxiang.asc">APT signing key</a> · '
         '<a href="manifest.json">Build manifest</a> · <a href="SHA256SUMS">Checksums</a></p>'
         '<p>Signing key fingerprint: <code>' + key + '</code></p>')

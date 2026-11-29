@@ -5,6 +5,7 @@ from common import get_json, version
 from openai_package import discover_chatgpt
 from codex_package import discover_codex
 from clash_package import discover_clash
+from llvm_mingw_package import discover_llvm_mingw
 
 
 def latest_tag(tags):
@@ -46,7 +47,8 @@ def discover_ghostty():
 
 
 DISCOVERERS = {"uv": discover_uv, "zig": discover_zig, "ghostty": discover_ghostty,
-              "chatgpt": discover_chatgpt, "codex-cli": discover_codex, "clash-verge": discover_clash}
+              "chatgpt": discover_chatgpt, "codex-cli": discover_codex, "clash-verge": discover_clash,
+              "llvm-mingw": discover_llvm_mingw}
 
 
 def discover():

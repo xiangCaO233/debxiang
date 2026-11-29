@@ -1,6 +1,6 @@
 # debxiang
 
-免费的 Debian APT 软件源，提供 uv、Zig、Ghostty、[Codex CLI](https://github.com/openai/codex)、[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)，以及 [OpenAI 官方 ChatGPT Linux 客户端](https://learn.chatgpt.com/docs/linux/linux-app)。自动跟踪上游稳定版，无需软件下载订阅。
+免费的 Debian APT 软件源，提供 uv、Zig、Ghostty、[Codex CLI](https://github.com/openai/codex)、[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)，[OpenAI 官方 ChatGPT Linux 客户端](https://learn.chatgpt.com/docs/linux/linux-app)，以及 [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw)。自动跟踪上游稳定版，无需软件下载订阅。
 
 支持 **Debian 13（trixie）、amd64 / x86_64**。
 
@@ -22,6 +22,7 @@ sudo apt update
 | `codex-cli` | OpenAI Codex 终端编程助手，命令为 `codex` |
 | `clash-verge` | Clash Verge Rev，GitHub 最新正式 Release 的原始 DEB |
 | `chatgpt` | 官方 ChatGPT Linux 客户端，保留原始安装包 |
+| `llvm-mingw` | Windows 交叉工具链，包含 Clang、LLD、UCRT sysroot 和 libc++ |
 
 ## 添加软件源
 
@@ -93,6 +94,19 @@ sudo apt install clash-verge
 ```
 
 安装后从应用菜单启动 Clash Verge Rev。包名为 `clash-verge`，直接提供 GitHub 最新正式 Release 的 amd64 DEB，不重新编译或修改原包；软件源里只保留最新版。
+
+## LLVM-MinGW
+
+```bash
+sudo apt install llvm-mingw
+llvm-mingw-clang++ --version
+```
+
+每小时检查 `mstorsjo/llvm-mingw` 的正式发布。debxiang 校验 Linux x86_64 UCRT 制品的 SHA256 和大小，保留上游完整目录打包，在 Debian 13 容器中试装和链接通过后发布。包版本使用上游的日期标签。
+
+工具链安装在 `/usr/lib/llvm-mingw`。该目录的 `bin/` 包含按 Windows 目标三元组命名的编译器及配套工具。系统命令 `llvm-mingw-clang` 和 `llvm-mingw-clang++` 默认面向 Windows x86_64。原生 LLVM 包可以并存。
+
+MusicMapMaker-Next 现有构建脚本可以通过 `LLVM_MINGW_ROOT=/usr/lib/llvm-mingw` 指定此安装。Vulkan SDK 和项目预编译依赖仍由 MMM 构建环境提供。
 
 ## ChatGPT 客户端
 

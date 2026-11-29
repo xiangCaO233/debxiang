@@ -1,14 +1,17 @@
 """Build Debian trixie/amd64 packages inside the dedicated container."""
 import argparse
+from datetime import date, datetime, time, timezone
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tempfile
 from codex_package import install_codex_bundle
 from common import download, extract, get_json, request, run, version
 from ghostty_package import materialize_zig_cache
+import llvm_mingw_package
 
 GHOSTTY_KEY = "RWQlAjJC23149WL2sEpT/l0QKy7hMIFhYdQOFy0Z7z7PbneUgvlsnYcV"
 
@@ -16,7 +19,9 @@ GHOSTTY_KEY = "RWQlAjJC23149WL2sEpT/l0QKy7hMIFhYdQOFy0Z7z7PbneUgvlsnYcV"
 def deb_version(upstream, component=None):
     # 打包修订须超过旧源版本；Ghostty 新修订包含缓存解包及正式版身份修复。
     revision = 3 if component == "ghostty" else 1
-    return version(upstream) + f"-100~debxiang{revision}~trixie"
+    release = (llvm_mingw_package.release_version(upstream)
+               if component == llvm_mingw_package.NAME else version(upstream))
+    return release + f"-100~debxiang{revision}~trixie"
 
 
 def package_version(metadata, component=None):
@@ -38,7 +43,14 @@ def control(root, name, upstream, depends="", description=""):
 
 def package(root, name, upstream, output):
     target = output / f"{name}_{deb_version(upstream, name)}_amd64.deb"
-    run("dpkg-deb", "--root-owner-group", "--build", root, target)
+    command = ("dpkg-deb", "--root-owner-group", "--build", root, target)
+    if name == llvm_mingw_package.NAME:
+        # 固定打包时间，重试同一版本时生成相同的归档，而不是覆盖已发布资源。
+        day = date.fromisoformat(upstream)
+        epoch = int(datetime.combine(day, time(), timezone.utc).timestamp())
+        run(*command, env=dict(os.environ, SOURCE_DATE_EPOCH=str(epoch)))
+    else:
+        run(*command)
     return target
 
 
@@ -48,10 +60,12 @@ def runtime_dependencies(root, binary, private_dirs=()):
     (root / "debian/control").write_text("Source: debxiang\n\nPackage: debxiang\nArchitecture: any\n")
     options = ["-l" + str(directory) for directory in private_dirs]
     if private_dirs:
+        # 标识暂存包的边界，便于 dpkg 解析内部 ELF 的相对 RPATH。
+        (root / "DEBIAN").mkdir(exist_ok=True)
         options.append("--ignore-missing-info")
     binaries = binary if isinstance(binary, (list, tuple)) else (binary,)
     result = run("dpkg-shlibdeps", "-O", *options, *("-e" + str(path) for path in binaries),
-                 cwd=root, capture_output=True, text=True)
+                 cwd=root, stdout=subprocess.PIPE, text=True)
     shutil.rmtree(root / "debian")
     return next(line.split("=", 1)[1] for line in result.stdout.splitlines() if line.startswith("shlibs:Depends="))
 
@@ -84,6 +98,17 @@ def add_copyright(root, name, source, upstream_url):
 
 
 def build(component, metadata, output):
+    if component == llvm_mingw_package.NAME:
+        with tempfile.TemporaryDirectory(prefix="debxiang-llvm-mingw-") as temporary:
+            root = Path(temporary) / "root"
+            prefix = llvm_mingw_package.stage_toolchain(root, metadata)
+            dependencies = runtime_dependencies(
+                root, tuple(llvm_mingw_package.host_elf_files(prefix)), (prefix / "lib",))
+            dependencies = ", ".join(filter(None, (dependencies, "python3", "perl")))
+            control(root, component, metadata["version"], dependencies,
+                    "LLVM-MinGW cross toolchain with UCRT and libc++")
+            package(root, component, metadata["version"], output)
+        return
     if component in ("chatgpt", "clash-verge"):
         # Mirror the exact vendor package, including its licenses, control
         # fields and update hooks. Never relabel it as a locally built app.
@@ -226,7 +251,7 @@ def build(component, metadata, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("component", choices=["uv", "zig", "ghostty", "chatgpt", "codex-cli", "clash-verge"])
+    parser.add_argument("component", choices=["uv", "zig", "ghostty", "chatgpt", "codex-cli", "clash-verge", llvm_mingw_package.NAME])
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
