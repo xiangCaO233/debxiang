@@ -1,5 +1,6 @@
 """Discover official Antigravity .deb, CLI, and standalone IDE releases."""
 from functools import cmp_to_key
+import gzip
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -88,13 +89,17 @@ def discover_antigravity_cli():
 def discover_antigravity_ide():
     with request(DOWNLOAD_PAGE_URL) as response:
         final_url = response.geturl() if hasattr(response, "geturl") else DOWNLOAD_PAGE_URL
-        html = response.read().decode("utf-8", errors="replace")
+        encoding = (response.headers.get("Content-Encoding") or "").lower() if hasattr(response, "headers") else ""
+        raw = response.read()
+    if encoding == "gzip" or raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    html = raw.decode("utf-8", errors="replace")
     match = IDE_URL_RE.search(html)
     if not match:
         title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
         title = title_match[1].strip() if title_match else "unknown"
         raise ValueError(
             f"Cannot find Linux x64 Antigravity IDE download URL on official download page "
-            f"(url={final_url}, bytes={len(html)}, title={title!r})"
+            f"(url={final_url}, encoding={encoding!r}, bytes={len(raw)}, title={title!r}, head={raw[:24]!r})"
         )
     return {"version": version(match[1]), "build": match[2], "url": match[0].replace(" ", "%20")}
