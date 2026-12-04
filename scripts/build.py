@@ -306,7 +306,14 @@ def build(component, metadata, output):
                 "Upstream: https://antigravity.google\n"
                 "See /usr/share/antigravity-ide/LICENSES.chromium.html for bundled third-party licenses.\n"
             )
-            dependencies = _bundle_dependencies(root, install_dir, extra=("ca-certificates",))
+            dependencies = (
+                "ca-certificates, libasound2t64 | libasound2, libatk-bridge2.0-0, libatk1.0-0, "
+                "libatspi2.0-0, libc6, libcairo2, libcups2, libcurl4 | libcurl3-gnutls | libcurl3-nss, "
+                "libdbus-1-3, libexpat1, libgbm1, libglib2.0-0, libgtk-3-0t64 | libgtk-3-0 | libgtk-4-1, "
+                "libnspr4, libnss3, libpango-1.0-0, libstdc++6, libudev1, libx11-6, libxcb1, "
+                "libxcomposite1, libxdamage1, libxext6, libxfixes3, libxkbcommon0, libxkbfile1, "
+                "libxrandr2, xdg-utils"
+            )
             control(root, "antigravity-ide", upstream, dependencies, "Google Antigravity standalone desktop IDE")
             package(root, "antigravity-ide", upstream, output)
         else:
