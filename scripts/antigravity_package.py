@@ -18,7 +18,7 @@ CLI_MANIFEST_URL = "https://antigravity-cli-auto-updater-974169037036.us-central
 DOWNLOAD_PAGE_URL = "https://antigravity.google/download"
 IDE_URL_RE = re.compile(
     r"https://edgedl\.me\.gvt1\.com/edgedl/release2/j0qc3/antigravity/stable/"
-    r"(\d+\.\d+\.\d+)-(\d+)/linux-x64/Antigravity%20IDE\.tar\.gz"
+    r"(\d+\.\d+\.\d+)-(\d+)/linux-x64/Antigravity(?:%20| )IDE\.tar\.gz"
 )
 
 
@@ -87,8 +87,14 @@ def discover_antigravity_cli():
 
 def discover_antigravity_ide():
     with request(DOWNLOAD_PAGE_URL) as response:
+        final_url = response.geturl() if hasattr(response, "geturl") else DOWNLOAD_PAGE_URL
         html = response.read().decode("utf-8", errors="replace")
     match = IDE_URL_RE.search(html)
     if not match:
-        raise ValueError("Cannot find Linux x64 Antigravity IDE download URL on official download page")
-    return {"version": version(match[1]), "build": match[2], "url": match[0]}
+        title_match = re.search(r"<title[^>]*>(.*?)</title>", html, re.IGNORECASE | re.DOTALL)
+        title = title_match[1].strip() if title_match else "unknown"
+        raise ValueError(
+            f"Cannot find Linux x64 Antigravity IDE download URL on official download page "
+            f"(url={final_url}, bytes={len(html)}, title={title!r})"
+        )
+    return {"version": version(match[1]), "build": match[2], "url": match[0].replace(" ", "%20")}
