@@ -128,7 +128,7 @@ def build(component, metadata, output):
                     "LLVM-MinGW cross toolchain with UCRT and libc++")
             package(root, component, metadata["version"], output)
         return
-    if component in ("antigravity", "chatgpt", "clash-verge"):
+    if component in ("chatgpt", "clash-verge"):
         # Mirror the exact vendor package, including its licenses, control
         # fields and update hooks. Never relabel it as a locally built app.
         with tempfile.TemporaryDirectory(prefix="debxiang-vendor-") as temporary:
@@ -278,33 +278,37 @@ def build(component, metadata, output):
                 raise ValueError("Ghostty binary does not report the selected stable version")
             control(root, "ghostty", upstream, dependency, "GPU accelerated terminal emulator")
             package(root, "ghostty", upstream, output)
-        elif component == "antigravity-ide":
-            install_dir = root / "usr/share/antigravity-ide"
+        elif component in ("antigravity", "antigravity-ide"):
+            is_ide = component == "antigravity-ide"
+            install_dir = root / "usr/share" / component
             shutil.copytree(source, install_dir, symlinks=True)
             sandbox = install_dir / "chrome-sandbox"
             if sandbox.is_file():
                 sandbox.chmod(0o4755)
-            launcher = install_dir / "bin/antigravity-ide"
+            relative_exec = "bin/antigravity-ide" if is_ide else "antigravity"
+            launcher = install_dir / relative_exec
             if not launcher.is_file():
-                raise ValueError("Missing bin/antigravity-ide in Antigravity IDE archive")
-            (root / "usr/bin/antigravity-ide").symlink_to("/usr/share/antigravity-ide/bin/antigravity-ide")
+                raise ValueError(f"Missing {relative_exec} in {component} archive")
+            (root / "usr/bin" / component).symlink_to(f"/usr/share/{component}/{relative_exec}")
             apps_dir = root / "usr/share/applications"
             apps_dir.mkdir(parents=True)
-            (apps_dir / "antigravity-ide.desktop").write_text(
+            display_name = "Antigravity IDE" if is_ide else "Antigravity"
+            comment = "Google Antigravity standalone IDE" if is_ide else "Google Antigravity Agent desktop app"
+            (apps_dir / f"{component}.desktop").write_text(
                 "[Desktop Entry]\n"
-                "Name=Antigravity IDE\n"
-                "Comment=Google Antigravity standalone IDE\n"
-                "Exec=/usr/bin/antigravity-ide %F\n"
+                f"Name={display_name}\n"
+                f"Comment={comment}\n"
+                f"Exec=/usr/bin/{component} %F\n"
                 "Terminal=false\n"
                 "Type=Application\n"
                 "Categories=Development;IDE;\n"
-                "StartupWMClass=Antigravity IDE\n"
+                f"StartupWMClass={display_name}\n"
             )
-            doc_dir = root / "usr/share/doc/antigravity-ide"
+            doc_dir = root / "usr/share/doc" / component
             doc_dir.mkdir(parents=True)
             (doc_dir / "copyright").write_text(
                 "Upstream: https://antigravity.google\n"
-                "See /usr/share/antigravity-ide/LICENSES.chromium.html for bundled third-party licenses.\n"
+                f"See /usr/share/{component}/LICENSES.chromium.html for bundled third-party licenses.\n"
             )
             dependencies = (
                 "ca-certificates, libasound2t64 | libasound2, libatk-bridge2.0-0, libatk1.0-0, "
@@ -314,8 +318,9 @@ def build(component, metadata, output):
                 "libxcomposite1, libxdamage1, libxext6, libxfixes3, libxkbcommon0, libxkbfile1, "
                 "libxrandr2, xdg-utils"
             )
-            control(root, "antigravity-ide", upstream, dependencies, "Google Antigravity standalone desktop IDE")
-            package(root, "antigravity-ide", upstream, output)
+            description = "Google Antigravity standalone desktop IDE" if is_ide else "Google Antigravity Agent desktop application"
+            control(root, component, upstream, dependencies, description)
+            package(root, component, upstream, output)
         else:
             raise ValueError(component)
 

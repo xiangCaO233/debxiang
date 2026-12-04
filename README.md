@@ -23,7 +23,7 @@ sudo apt update
 | `clash-verge` | Clash Verge Rev，GitHub 最新正式 Release 的原始 DEB |
 | `chatgpt` | 官方 ChatGPT Linux 客户端，保留原始安装包 |
 | `llvm-mingw` | Windows 交叉工具链，包含 Clang、LLD、UCRT sysroot 和 libc++ |
-| `antigravity` | Google Antigravity 官方 Linux 客户端，保留原始安装包 |
+| `antigravity` | Google Antigravity App 官方 Linux 客户端（纯 Agent 版），命令为 `antigravity` |
 | `antigravity-cli` | Google Antigravity CLI 终端工具，命令为 `agy` |
 | `antigravity-ide` | Google Antigravity IDE 独立桌面应用，命令为 `antigravity-ide` |
 

@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 import io
 from pathlib import Path
@@ -17,8 +18,24 @@ import antigravity_package  # noqa: E402
 import build as build_script  # noqa: E402
 
 
+class FakeResponse(io.BytesIO):
+    def __init__(self, data, headers=None, url=antigravity_package.DOWNLOAD_PAGE_URL):
+        super().__init__(data)
+        self.headers = headers or {}
+        self._url = url
+
+    def geturl(self):
+        return self._url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+
 class AntigravityPackageTests(unittest.TestCase):
-    required_tools = ("dpkg", "dpkg-deb", "gpg")
+    required_tools = ("dpkg-deb",)
 
     @classmethod
     def setUpClass(cls):
@@ -29,187 +46,24 @@ class AntigravityPackageTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
-        self.signer_home = self.root / "signer"
-        self.signer_home.mkdir(mode=0o700)
-        subprocess.run(
-            [
-                "gpg",
-                "--homedir",
-                str(self.signer_home),
-                "--batch",
-                "--pinentry-mode",
-                "loopback",
-                "--passphrase",
-                "",
-                "--quick-generate-key",
-                "Antigravity fixture <antigravity@example.invalid>",
-                "ed25519",
-                "sign",
-                "0",
-            ],
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        listing = subprocess.run(
-            ["gpg", "--homedir", str(self.signer_home), "--with-colons", "--list-keys"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
-        self.fingerprint = next(
-            line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr:")
-        )
-        self.key = self.root / "repo-signing-key.gpg"
-        with self.key.open("wb") as output:
-            subprocess.run(
-                ["gpg", "--homedir", str(self.signer_home), "--export", self.fingerprint],
-                check=True,
-                stdout=output,
-                stderr=subprocess.PIPE,
-            )
-
-        self.old_bytes = b"older antigravity package bytes\n"
-        self.old_digest = hashlib.sha256(self.old_bytes).hexdigest()
-        self.package_bytes = b"latest antigravity package bytes\n"
-        self.package_digest = hashlib.sha256(self.package_bytes).hexdigest()
-        self.packages = self.root / "Packages"
-        self.packages.write_text(
-            "Package: antigravity\n"
-            "Version: 1.0.0-1763466940\n"
-            "Architecture: amd64\n"
-            "Filename: pool/antigravity-debian/antigravity_1.0.0-1763466940_amd64_old.deb\n"
-            f"Size: {len(self.old_bytes)}\n"
-            f"SHA256: {self.old_digest}\n"
-            "Description: older signed local fixture\n\n"
-            "Package: antigravity\n"
-            "Version: 1.23.2-1776332190\n"
-            "Architecture: amd64\n"
-            "Filename: pool/antigravity-debian/antigravity_1.23.2-1776332190_amd64_new.deb\n"
-            f"Size: {len(self.package_bytes)}\n"
-            f"SHA256: {self.package_digest}\n"
-            "Description: latest signed local fixture\n\n"
-        )
-        packages_digest = hashlib.sha256(self.packages.read_bytes()).hexdigest()
-        self.release = self.root / "Release"
-        self.release.write_text(
-            "Suite: antigravity-debian\n"
-            "Codename: antigravity-debian\n"
-            "SHA256:\n"
-            f" {packages_digest} {self.packages.stat().st_size} main/binary-amd64/Packages\n"
-        )
-        self.inrelease = self.root / "InRelease"
-        subprocess.run(
-            [
-                "gpg",
-                "--homedir",
-                str(self.signer_home),
-                "--batch",
-                "--yes",
-                "--local-user",
-                self.fingerprint,
-                "--clearsign",
-                "--output",
-                str(self.inrelease),
-                str(self.release),
-            ],
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
 
     def tearDown(self):
         self.temporary.cleanup()
 
-    def _local_download(self, url, target, expected_sha256=None):
-        sources = {
-            antigravity_package.KEY_URL: self.key,
-            antigravity_package.BASE + "dists/antigravity-debian/InRelease": self.inrelease,
-            antigravity_package.BASE + "dists/antigravity-debian/main/binary-amd64/Packages": self.packages,
-        }
-        source = sources[url]
-        shutil.copy2(source, target)
-        actual = hashlib.sha256(Path(target).read_bytes()).hexdigest()
-        if expected_sha256 and actual != expected_sha256:
-            Path(target).unlink()
-            raise ValueError("SHA256 mismatch for local fixture")
-        return actual
+    def test_discover_antigravity_app_parses_gzip_download_page(self):
+        html = (
+            '<a href="https://storage.googleapis.com/antigravity-public/antigravity-hub/'
+            '2.38.0-6251994718011392/linux-x64/Antigravity.tar.gz">Download</a>'
+        ).encode()
+        compressed = gzip.compress(html)
+        response = FakeResponse(compressed, headers={"Content-Encoding": "gzip"})
 
-    def _discover(self, fingerprint=None):
-        with (
-            mock.patch.object(antigravity_package, "FINGERPRINT", fingerprint or self.fingerprint),
-            mock.patch.object(antigravity_package, "download", side_effect=self._local_download),
-        ):
-            return antigravity_package.discover_antigravity()
+        with mock.patch.object(antigravity_package, "request", return_value=response):
+            result = antigravity_package.discover_antigravity()
 
-    def test_discovery_verifies_signed_release_and_selects_latest_version(self):
-        metadata = self._discover()
-
-        self.assertEqual(metadata["version"], "1.23.2-1776332190")
-        self.assertEqual(metadata["deb_version"], "1.23.2-1776332190")
-        self.assertEqual(
-            metadata["url"],
-            antigravity_package.BASE + "pool/antigravity-debian/antigravity_1.23.2-1776332190_amd64_new.deb",
-        )
-        self.assertEqual(metadata["sha256"], self.package_digest)
-        self.assertEqual(metadata["size"], len(self.package_bytes))
-        self.assertEqual(metadata["upstream_signing_fingerprint"], self.fingerprint)
-
-    def test_discovery_rejects_unreviewed_signing_fingerprint(self):
-        with self.assertRaisesRegex(ValueError, "fingerprint changed"):
-            self._discover("0" * 40)
-
-    def test_discovery_rejects_packages_tampered_after_release_was_signed(self):
-        self.packages.write_text(self.packages.read_text().replace("1.23.2-1776332190", "1.23.2-1776332191"))
-
-        with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
-            self._discover()
-
-    def test_build_preserves_the_official_deb_byte_for_byte(self):
-        package_root = self.root / "package-root"
-        control = package_root / "DEBIAN/control"
-        control.parent.mkdir(parents=True)
-        control.write_text(
-            "Package: antigravity\n"
-            "Version: 1.23.2-1776332190\n"
-            "Architecture: amd64\n"
-            "Maintainer: Google fixture <antigravity@example.invalid>\n"
-            "Description: tiny real deb fixture\n"
-        )
-        executable = package_root / "usr/bin/antigravity"
-        executable.parent.mkdir(parents=True)
-        executable.write_text("#!/bin/sh\nexit 0\n")
-        executable.chmod(0o755)
-        official = self.root / "official.deb"
-        subprocess.run(
-            ["dpkg-deb", "--root-owner-group", "--build", str(package_root), str(official)],
-            check=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        digest = hashlib.sha256(official.read_bytes()).hexdigest()
-        output = self.root / "output"
-        output.mkdir()
-
-        def local_package_download(url, target, expected_sha256=None):
-            self.assertEqual(url, "https://example.invalid/antigravity.deb")
-            shutil.copy2(official, target)
-            actual = hashlib.sha256(Path(target).read_bytes()).hexdigest()
-            self.assertEqual(expected_sha256, actual)
-            return actual
-
-        metadata = {
-            "version": "1.23.2-1776332190",
-            "deb_version": "1.23.2-1776332190",
-            "url": "https://example.invalid/antigravity.deb",
-            "sha256": digest,
-            "size": official.stat().st_size,
-        }
-        with mock.patch.object(build_script, "download", side_effect=local_package_download):
-            build_script.build("antigravity", metadata, output)
-
-        mirrored = output / "antigravity_1.23.2-1776332190_amd64.deb"
-        self.assertEqual(mirrored.read_bytes(), official.read_bytes())
+        self.assertEqual(result["version"], "2.38.0")
+        self.assertEqual(result["build"], "6251994718011392")
+        self.assertIn("antigravity-hub/2.38.0-6251994718011392/linux-x64/Antigravity.tar.gz", result["url"])
 
     def test_discover_antigravity_cli_validates_manifest(self):
         sha512 = "a" * 128
@@ -232,18 +86,47 @@ class AntigravityPackageTests(unittest.TestCase):
             '2.9.0-4671306730438656/linux-x64/Antigravity%20IDE.tar.gz">Download</a>'
         ).encode()
 
-        class FakeResponse(io.BytesIO):
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args):
-                return False
-
         with mock.patch.object(antigravity_package, "request", return_value=FakeResponse(html)):
             result = antigravity_package.discover_antigravity_ide()
         self.assertEqual(result["version"], "2.9.0")
         self.assertEqual(result["build"], "4671306730438656")
         self.assertIn("Antigravity%20IDE.tar.gz", result["url"])
+
+    def test_build_antigravity_app_packages_bundle_and_desktop_entry(self):
+        tarball = self.root / "app.tar.gz"
+        launcher = b"#!/bin/sh\nexit 0\n"
+        license_html = b"<html>Chromium Licenses</html>\n"
+        with tarfile.open(tarball, "w:gz") as tar:
+            root_dir = tarfile.TarInfo("Antigravity-x64")
+            root_dir.type = tarfile.DIRTYPE
+            root_dir.mode = 0o755
+            tar.addfile(root_dir)
+
+            entry = tarfile.TarInfo("Antigravity-x64/antigravity")
+            entry.size = len(launcher)
+            entry.mode = 0o755
+            tar.addfile(entry, io.BytesIO(launcher))
+
+            lic = tarfile.TarInfo("Antigravity-x64/LICENSES.chromium.html")
+            lic.size = len(license_html)
+            lic.mode = 0o644
+            tar.addfile(lic, io.BytesIO(license_html))
+
+        output = self.root / "out-app"
+        output.mkdir()
+        with mock.patch.object(build_script, "download", side_effect=lambda u, t, s=None: shutil.copy2(tarball, t)):
+            build_script.build(
+                "antigravity",
+                {"version": "2.38.0", "build": "6251994718011392", "url": "https://example.invalid/Antigravity.tar.gz"},
+                output,
+            )
+
+        deb = output / "antigravity_2.38.0-100~debxiang1~trixie_amd64.deb"
+        self.assertTrue(deb.is_file())
+        contents = subprocess.run(["dpkg-deb", "-c", str(deb)], check=True, capture_output=True, text=True).stdout
+        self.assertIn("./usr/bin/antigravity", contents)
+        self.assertIn("./usr/share/antigravity/antigravity", contents)
+        self.assertIn("./usr/share/applications/antigravity.desktop", contents)
 
     def test_build_antigravity_cli_packages_agy_and_verifies_sha512(self):
         tarball = self.root / "cli.tar.gz"
