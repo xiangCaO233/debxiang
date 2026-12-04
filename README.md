@@ -1,6 +1,6 @@
 # debxiang
 
-免费的 Debian APT 软件源，提供 uv、Zig、Ghostty、[Codex CLI](https://github.com/openai/codex)、[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)，[OpenAI 官方 ChatGPT Linux 客户端](https://learn.chatgpt.com/docs/linux/linux-app)，以及 [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw)。自动跟踪上游稳定版，无需软件下载订阅。
+免费的 Debian APT 软件源，提供 uv、Zig、Ghostty、[Codex CLI](https://github.com/openai/codex)、[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)、[OpenAI 官方 ChatGPT Linux 客户端](https://learn.chatgpt.com/docs/linux/linux-app)、[LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw)，以及 [Google Antigravity](https://antigravity.google)。自动跟踪上游稳定版，无需软件下载订阅。
 
 支持 **Debian 13（trixie）、amd64 / x86_64**。
 
@@ -23,6 +23,7 @@ sudo apt update
 | `clash-verge` | Clash Verge Rev，GitHub 最新正式 Release 的原始 DEB |
 | `chatgpt` | 官方 ChatGPT Linux 客户端，保留原始安装包 |
 | `llvm-mingw` | Windows 交叉工具链，包含 Clang、LLD、UCRT sysroot 和 libc++ |
+| `antigravity` | Google Antigravity 官方 Linux 客户端，保留原始安装包 |
 
 ## 添加软件源
 
@@ -64,14 +65,14 @@ sudo apt update
 按需安装，也可以一次安装全部工具：
 
 ```bash
-sudo apt install uv zig ghostty chatgpt codex-cli clash-verge
+sudo apt install uv zig ghostty chatgpt codex-cli clash-verge antigravity
 ```
 
 检查和安装后续更新：
 
 ```bash
 sudo apt update
-sudo apt install --only-upgrade uv zig zig-stable ghostty chatgpt codex-cli clash-verge
+sudo apt install --only-upgrade uv zig zig-stable ghostty chatgpt codex-cli clash-verge antigravity
 ```
 
 APT 不会自动将已安装的软件降级。如果索引过旧导致下载失败，先运行 `sudo apt update` 再重试。

@@ -254,6 +254,7 @@ class SignedRepositoryTests(unittest.TestCase):
                 "chatgpt": ("26.902.1", "26.1002.1"),
                 "clash-verge": ("2.5.7", "2.5.8"),
                 "codex-cli": ("0.161.0-100~debxiang1~trixie", "0.162.1-100~debxiang1~trixie"),
+                "antigravity": ("1.0.0-1763466940", "1.23.2-1776332190"),
             }
             expected = {
                 "numeric-order": {"1.9-1", "1.10-1", "2.0-1"},
@@ -262,6 +263,7 @@ class SignedRepositoryTests(unittest.TestCase):
                 "chatgpt": {"26.1002.1"},
                 "clash-verge": {"2.5.8"},
                 "codex-cli": {"0.162.1-100~debxiang1~trixie"},
+                "antigravity": {"1.23.2-1776332190"},
             }
 
             fixture_number = 0
