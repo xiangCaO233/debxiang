@@ -7,6 +7,7 @@ from codex_package import discover_codex
 from clash_package import discover_clash
 from llvm_mingw_package import discover_llvm_mingw
 from antigravity_package import discover_antigravity, discover_antigravity_cli, discover_antigravity_ide
+from sunshine_package import discover_sunshine
 
 
 def latest_tag(tags):
@@ -52,7 +53,8 @@ DISCOVERERS = {"uv": discover_uv, "zig": discover_zig, "ghostty": discover_ghost
               "llvm-mingw": discover_llvm_mingw,
               "antigravity": discover_antigravity,
               "antigravity-cli": discover_antigravity_cli,
-              "antigravity-ide": discover_antigravity_ide}
+              "antigravity-ide": discover_antigravity_ide,
+              "sunshine": discover_sunshine}
 
 
 def discover():

@@ -128,7 +128,7 @@ def build(component, metadata, output):
                     "LLVM-MinGW cross toolchain with UCRT and libc++")
             package(root, component, metadata["version"], output)
         return
-    if component in ("chatgpt", "clash-verge"):
+    if component in ("chatgpt", "clash-verge", "sunshine"):
         # Mirror the exact vendor package, including its licenses, control
         # fields and update hooks. Never relabel it as a locally built app.
         with tempfile.TemporaryDirectory(prefix="debxiang-vendor-") as temporary:
@@ -327,7 +327,7 @@ def build(component, metadata, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("component", choices=["uv", "zig", "ghostty", "chatgpt", "codex-cli", "clash-verge", llvm_mingw_package.NAME, "antigravity", "antigravity-cli", "antigravity-ide"])
+    parser.add_argument("component", choices=["uv", "zig", "ghostty", "chatgpt", "codex-cli", "clash-verge", llvm_mingw_package.NAME, "antigravity", "antigravity-cli", "antigravity-ide", "sunshine"])
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
