@@ -48,6 +48,12 @@ class SunshinePackageTests(unittest.TestCase):
                     "digest": "sha256:" + "c" * 64,
                     "browser_download_url": "https://github.com/LizardByte/Sunshine/releases/download/v2026.914.233613/sunshine_2026.914.233613-1+ubuntu24.04_amd64.deb",
                 },
+                {
+                    "name": "sunshine_2026.914.233613-1+ubuntu26.04_amd64.deb",
+                    "size": 14345086,
+                    "digest": "sha256:" + "d" * 64,
+                    "browser_download_url": "https://github.com/LizardByte/Sunshine/releases/download/v2026.914.233613/sunshine_2026.914.233613-1+ubuntu26.04_amd64.deb",
+                },
             ],
         }
         release.update(overrides)
@@ -61,6 +67,16 @@ class SunshinePackageTests(unittest.TestCase):
         self.assertEqual(metadata["deb_version"], "2026.914.233613-1+debiantrixie")
         self.assertEqual(metadata["sha256"], "a" * 64)
         self.assertEqual(metadata["size"], 13595884)
+        self.assertEqual(metadata["package_name"], "sunshine")
+
+    def test_selects_only_sid_ubuntu2604_amd64_deb(self):
+        with mock.patch.object(sunshine_package, "get_json", return_value=self._release()):
+            metadata = sunshine_package.discover_sunshine_sid()
+
+        self.assertEqual(metadata["version"], "2026.914.233613")
+        self.assertEqual(metadata["deb_version"], "2026.914.233613-1+ubuntu26.04")
+        self.assertEqual(metadata["sha256"], "d" * 64)
+        self.assertEqual(metadata["size"], 14345086)
         self.assertEqual(metadata["package_name"], "sunshine")
 
     def test_rejects_prerelease_and_draft(self):
@@ -109,11 +125,54 @@ class SunshinePackageTests(unittest.TestCase):
                 "url": "https://example.invalid/sunshine.deb",
                 "sha256": digest,
                 "size": official.stat().st_size,
+                "package_name": "sunshine",
             }
             with mock.patch.object(build_script, "download", side_effect=lambda u, t, s=None: shutil.copy2(official, t)):
                 build_script.build("sunshine", metadata, output)
 
             mirrored = output / "sunshine_2026.914.233613-1+debiantrixie_amd64.deb"
+            self.assertEqual(mirrored.read_bytes(), official.read_bytes())
+
+    def test_build_sunshine_sid_preserves_package_name_sunshine(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package_root = root / "package-root"
+            control = package_root / "DEBIAN/control"
+            control.parent.mkdir(parents=True)
+            control.write_text(
+                "Package: sunshine\n"
+                "Version: 2026.914.233613-1+ubuntu26.04\n"
+                "Architecture: amd64\n"
+                "Maintainer: LizardByte fixture <sunshine@example.invalid>\n"
+                "Description: tiny real sunshine sid deb fixture\n"
+            )
+            executable = package_root / "usr/bin/sunshine"
+            executable.parent.mkdir(parents=True)
+            executable.write_text("#!/bin/sh\nexit 0\n")
+            executable.chmod(0o755)
+            official = root / "official.deb"
+            subprocess.run(
+                ["dpkg-deb", "--root-owner-group", "--build", str(package_root), str(official)],
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            digest = hashlib.sha256(official.read_bytes()).hexdigest()
+            output = root / "output"
+            output.mkdir()
+
+            metadata = {
+                "version": "2026.914.233613",
+                "deb_version": "2026.914.233613-1+ubuntu26.04",
+                "url": "https://example.invalid/sunshine-sid.deb",
+                "sha256": digest,
+                "size": official.stat().st_size,
+                "package_name": "sunshine",
+            }
+            with mock.patch.object(build_script, "download", side_effect=lambda u, t, s=None: shutil.copy2(official, t)):
+                build_script.build("sunshine-sid", metadata, output)
+
+            mirrored = output / "sunshine_2026.914.233613-1+ubuntu26.04_amd64.deb"
             self.assertEqual(mirrored.read_bytes(), official.read_bytes())
 
 

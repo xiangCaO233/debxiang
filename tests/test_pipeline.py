@@ -241,6 +241,34 @@ class SignedRepositoryTests(unittest.TestCase):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
             )
+            self.assertTrue((first_site / "dists/sid/InRelease").is_file())
+            self.assertTrue((first_site / "dists/sid/Release.gpg").is_file())
+            sid_packages = (first_site / "dists/sid/main/binary-amd64/Packages").read_text()
+            self.assertEqual(self._field(sid_packages, "Package"), "fixture-tool")
+
+    def test_trixie_and_sid_suites_isolate_suite_specific_sunshine_variants(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            pool = root / "pool"
+            pool.mkdir()
+            self._build_fixture(root / "p1", pool / "uv_1.0.0-1_amd64.deb", name="uv", version="1.0.0-1")
+            self._build_fixture(root / "p2", pool / "sunshine_2026.914.233613-1+debiantrixie_amd64.deb",
+                                name="sunshine", version="2026.914.233613-1+debiantrixie")
+            self._build_fixture(root / "p3", pool / "sunshine_2026.914.233613-1+ubuntu26.04_amd64.deb",
+                                name="sunshine", version="2026.914.233613-1+ubuntu26.04")
+            state = root / "state"
+            state.mkdir()
+            site = root / "site"
+            make_repository(pool, site, state, {})
+
+            trixie_index = (site / "dists/trixie/main/binary-amd64/Packages").read_text()
+            sid_index = (site / "dists/sid/main/binary-amd64/Packages").read_text()
+            self.assertIn("Package: uv", trixie_index)
+            self.assertIn("Package: uv", sid_index)
+            self.assertIn("2026.914.233613-1+debiantrixie", trixie_index)
+            self.assertNotIn("2026.914.233613-1+ubuntu26.04", trixie_index)
+            self.assertIn("2026.914.233613-1+ubuntu26.04", sid_index)
+            self.assertNotIn("2026.914.233613-1+debiantrixie", sid_index)
 
     def test_prune_packages_keeps_latest_three_versions_per_package(self):
         with tempfile.TemporaryDirectory() as temporary:

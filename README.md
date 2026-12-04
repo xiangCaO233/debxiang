@@ -2,7 +2,7 @@
 
 免费的 Debian APT 软件源，提供 uv、Zig、Ghostty、[Codex CLI](https://github.com/openai/codex)、[Clash Verge Rev](https://github.com/clash-verge-rev/clash-verge-rev)、[OpenAI 官方 ChatGPT Linux 客户端](https://learn.chatgpt.com/docs/linux/linux-app)、[LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw)、[Google Antigravity](https://antigravity.google)，以及 [Sunshine](https://github.com/LizardByte/Sunshine)。自动跟踪上游稳定版，无需软件下载订阅。
 
-支持 **Debian 13（trixie）、amd64 / x86_64**。
+支持 **Debian 13（trixie）和 Debian sid（unstable）、amd64 / x86_64**。
 
 软件包与签名 APT 索引已迁移到 NAS：`https://gitea.xiang233.top/assets/debxiang/`。GitHub Pages 只提供迁移说明，GitHub Releases 继续保留软件包归档。
 
@@ -59,6 +59,14 @@ sudo install -d -m 0755 /etc/apt/keyrings
 sudo gpg --dearmor --yes -o /etc/apt/keyrings/debxiang.gpg /tmp/debxiang.asc
 sudo chmod 0644 /etc/apt/keyrings/debxiang.gpg
 printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/debxiang.gpg] https://gitea.xiang233.top/assets/debxiang/ trixie main' \
+  | sudo tee /etc/apt/sources.list.d/debxiang.list
+sudo apt update
+```
+
+如果使用 **Debian sid（unstable）**，将上面源地址中的 `trixie` 改为 `sid` 即可（会提供适配 `libminiupnpc21` 等 sid 依赖的软件包版本，例如 `sunshine`）：
+
+```bash
+printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/debxiang.gpg] https://gitea.xiang233.top/assets/debxiang/ sid main' \
   | sudo tee /etc/apt/sources.list.d/debxiang.list
 sudo apt update
 ```

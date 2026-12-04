@@ -15,7 +15,7 @@ from repository import make_repository, prune_packages
 from nas_publish import validate_destination
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES = {"uv": ["uv"], "zig": ["zig", "zig-stable"], "ghostty": ["ghostty"], "chatgpt": ["chatgpt"], "codex-cli": ["codex-cli"], "clash-verge": ["clash-verge"], "llvm-mingw": ["llvm-mingw"], "antigravity": ["antigravity"], "antigravity-cli": ["antigravity-cli"], "antigravity-ide": ["antigravity-ide"], "sunshine": ["sunshine"]}
+PACKAGES = {"uv": ["uv"], "zig": ["zig", "zig-stable"], "ghostty": ["ghostty"], "chatgpt": ["chatgpt"], "codex-cli": ["codex-cli"], "clash-verge": ["clash-verge"], "llvm-mingw": ["llvm-mingw"], "antigravity": ["antigravity"], "antigravity-cli": ["antigravity-cli"], "antigravity-ide": ["antigravity-ide"], "sunshine": ["sunshine"], "sunshine-sid": ["sunshine"]}
 
 
 def maintain(state, site, engine):
@@ -103,11 +103,18 @@ def maintain(state, site, engine):
                                     "debian:" + suite,
                                     "sh", "/work/scripts/check-ghostty.sh")
                         else:
-                            pattern = component
-                            command = ("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y /packages/" + pattern + "_*.deb " +
-                                       ("/packages/zig-stable_*.deb " if component == "zig" else "") +
-                                       "&& " + {"uv": "uv --version && uvx --version", "zig": "zig version && printf 'pub fn main() void {}' > /tmp/smoke.zig && zig build-exe /tmp/smoke.zig -femit-bin=/tmp/smoke && /tmp/smoke", "ghostty": "ghostty +version", "chatgpt": "dpkg-query -W chatgpt && test -x /usr/bin/chatgpt", "antigravity": "dpkg-query -W antigravity && test -x /usr/bin/antigravity", "antigravity-cli": "agy --version && test -x /usr/bin/agy", "antigravity-ide": "dpkg-query -W antigravity-ide && test -x /usr/bin/antigravity-ide", "sunshine": "dpkg-query -W sunshine && test -x /usr/bin/sunshine && ldd /usr/bin/sunshine > /tmp/sunshine-ldd && ! grep -q 'not found' /tmp/sunshine-ldd", "clash-verge": "dpkg-query -W clash-verge && test -x /usr/bin/clash-verge && ldd /usr/bin/clash-verge > /tmp/clash-ldd && ! grep -q 'not found' /tmp/clash-ldd", "codex-cli": "codex --version && codex --help >/dev/null && codex completion bash >/dev/null && /usr/lib/codex-cli/codex-path/rg --version && /usr/lib/codex-cli/codex-resources/bwrap --version && ldd /usr/lib/codex-cli/codex-resources/voice/bin/codex-voice-host > /tmp/codex-voice-ldd && ! grep -q 'not found' /tmp/codex-voice-ldd"}[component])
-                            suites = ("trixie", "sid") if component in ("codex-cli", "clash-verge") else ("trixie",)
+                            deb_files = " ".join(
+                                f"/packages/{pkg}_{package_version(plan[component], component)}_amd64.deb"
+                                for pkg in PACKAGES[component]
+                            )
+                            command = ("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y " + deb_files +
+                                       " && " + {"uv": "uv --version && uvx --version", "zig": "zig version && printf 'pub fn main() void {}' > /tmp/smoke.zig && zig build-exe /tmp/smoke.zig -femit-bin=/tmp/smoke && /tmp/smoke", "ghostty": "ghostty +version", "chatgpt": "dpkg-query -W chatgpt && test -x /usr/bin/chatgpt", "antigravity": "dpkg-query -W antigravity && test -x /usr/bin/antigravity", "antigravity-cli": "agy --version && test -x /usr/bin/agy", "antigravity-ide": "dpkg-query -W antigravity-ide && test -x /usr/bin/antigravity-ide", "sunshine": "dpkg-query -W sunshine && test -x /usr/bin/sunshine && ldd /usr/bin/sunshine > /tmp/sunshine-ldd && ! grep -q 'not found' /tmp/sunshine-ldd", "sunshine-sid": "dpkg-query -W sunshine && test -x /usr/bin/sunshine && ldd /usr/bin/sunshine > /tmp/sunshine-ldd && ! grep -q 'not found' /tmp/sunshine-ldd", "clash-verge": "dpkg-query -W clash-verge && test -x /usr/bin/clash-verge && ldd /usr/bin/clash-verge > /tmp/clash-ldd && ! grep -q 'not found' /tmp/clash-ldd", "codex-cli": "codex --version && codex --help >/dev/null && codex completion bash >/dev/null && /usr/lib/codex-cli/codex-path/rg --version && /usr/lib/codex-cli/codex-resources/bwrap --version && ldd /usr/lib/codex-cli/codex-resources/voice/bin/codex-voice-host > /tmp/codex-voice-ldd && ! grep -q 'not found' /tmp/codex-voice-ldd"}[component])
+                            if component == "sunshine-sid":
+                                suites = ("sid",)
+                            elif component in ("codex-cli", "clash-verge"):
+                                suites = ("trixie", "sid")
+                            else:
+                                suites = ("trixie",)
                             if component == "codex-cli":
                                 command = "apt-get update && apt-get install --no-install-recommends -y ripgrep && " + command
                             for suite in suites:
@@ -118,8 +125,8 @@ def maintain(state, site, engine):
                         failures.append(f"{component} build/install: {error}")
                         print(failures[-1], flush=True)
                         for package in PACKAGES[component]:
-                            for artifact in output.glob(package + "_*.deb"):
-                                artifact.unlink()
+                            artifact = output / f"{package}_{package_version(plan[component], component)}_amd64.deb"
+                            artifact.unlink(missing_ok=True)
             pool = transaction / "pool"
             if (state / "pool").exists():
                 shutil.copytree(state / "pool", pool)

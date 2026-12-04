@@ -128,20 +128,21 @@ def build(component, metadata, output):
                     "LLVM-MinGW cross toolchain with UCRT and libc++")
             package(root, component, metadata["version"], output)
         return
-    if component in ("chatgpt", "clash-verge", "sunshine"):
+    if component in ("chatgpt", "clash-verge", "sunshine", "sunshine-sid"):
         # Mirror the exact vendor package, including its licenses, control
         # fields and update hooks. Never relabel it as a locally built app.
+        package_name = metadata.get("package_name") or component
         with tempfile.TemporaryDirectory(prefix="debxiang-vendor-") as temporary:
-            original = Path(temporary) / (component + ".deb")
+            original = Path(temporary) / (package_name + ".deb")
             download(metadata["url"], original, metadata["sha256"])
-            expected = {"Package": component, "Version": metadata["deb_version"], "Architecture": "amd64"}
+            expected = {"Package": package_name, "Version": metadata["deb_version"], "Architecture": "amd64"}
             for field, value in expected.items():
                 actual = run("dpkg-deb", "--field", original, field, capture_output=True, text=True).stdout.strip()
                 if actual != value:
                     raise ValueError(f"Official {component} {field} differs from upstream metadata")
             if original.stat().st_size != metadata["size"]:
                 raise ValueError("Official vendor package size mismatch")
-            shutil.copy2(original, output / f"{component}_{metadata['deb_version']}_amd64.deb")
+            shutil.copy2(original, output / f"{package_name}_{metadata['deb_version']}_amd64.deb")
         return
     upstream = version(metadata["version"])
     with tempfile.TemporaryDirectory(prefix="debxiang-") as temporary:
@@ -327,7 +328,7 @@ def build(component, metadata, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("component", choices=["uv", "zig", "ghostty", "chatgpt", "codex-cli", "clash-verge", llvm_mingw_package.NAME, "antigravity", "antigravity-cli", "antigravity-ide", "sunshine"])
+    parser.add_argument("component", choices=["uv", "zig", "ghostty", "chatgpt", "codex-cli", "clash-verge", llvm_mingw_package.NAME, "antigravity", "antigravity-cli", "antigravity-ide", "sunshine", "sunshine-sid"])
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()

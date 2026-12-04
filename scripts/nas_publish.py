@@ -53,6 +53,7 @@ def copy_atomic(source, target, immutable=False):
 def publish_nas(site, root, mount):
     """先发布包体和内容寻址索引，最后提交客户端优先读取的 InRelease。"""
     root = validate_destination(root, mount)
+    inreleases = sorted(site.glob("dists/*/InRelease"))
     if not (site / "dists/trixie/InRelease").is_file():
         raise ValueError("Signed repository is missing InRelease")
     files = sorted(path for path in site.rglob("*") if path.is_file())
@@ -62,12 +63,13 @@ def publish_nas(site, root, mount):
     immutable = [path for path in files if path.suffix == ".deb" or "by-hash" in path.parts]
     for source in immutable:
         copy_atomic(source, root / source.relative_to(site), immutable=True)
-    inrelease = site / "dists/trixie/InRelease"
+    inrelease_set = set(inreleases)
     manifest = site / "manifest.json"
     for source in files:
-        if source not in immutable and source not in (inrelease, manifest):
+        if source not in immutable and source not in inrelease_set and source != manifest:
             copy_atomic(source, root / source.relative_to(site))
-    copy_atomic(inrelease, root / inrelease.relative_to(site))
+    for inrelease in inreleases:
+        copy_atomic(inrelease, root / inrelease.relative_to(site))
     # manifest 作为维护器的 NAS 已发布标记，只能在签名入口发布成功后提交。
     copy_atomic(manifest, root / "manifest.json")
     # 不自动删除旧包和 by-hash，兼容缓存的 APT 索引，并保留迁移后的历史下载。
@@ -100,7 +102,8 @@ def prepare_pages(site, pages, base_url):
 
 def verify_public(site, base_url):
     """公网签名及公钥必须与本次发布一致，包体必须可匿名获取且长度匹配。"""
-    for relative in ("dists/trixie/InRelease", "debxiang.asc"):
+    relatives = [p.relative_to(site).as_posix() for p in sorted(site.glob("dists/*/InRelease"))] + ["debxiang.asc"]
+    for relative in relatives:
         expected = (site / relative).read_bytes()
         # 避免中间缓存把迁移前或上轮发布的签名误当作本次验收结果。
         url = base_url.rstrip("/") + "/" + relative + "?v=" + hashlib.sha256(expected).hexdigest()
