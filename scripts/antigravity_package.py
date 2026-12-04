@@ -1,11 +1,11 @@
-"""Discover the original Antigravity .deb through Google's signed APT index."""
+"""Discover official Antigravity .deb, CLI, and standalone IDE releases."""
 from functools import cmp_to_key
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import tempfile
 from urllib.parse import urljoin
-from common import download, run
+from common import download, get_json, request, run, version
 from openai_package import paragraphs, primary_fingerprints
 
 BASE = "https://us-central1-apt.pkg.dev/projects/antigravity-auto-updater-dev/"
@@ -13,6 +13,13 @@ BASE = "https://us-central1-apt.pkg.dev/projects/antigravity-auto-updater-dev/"
 # A primary-key rotation requires review here.
 FINGERPRINT = "35BAA0B33E9EB396F59CA838C0BA5CE6DC6315A3"
 KEY_URL = "https://us-central1-apt.pkg.dev/doc/repo-signing-key.gpg"
+
+CLI_MANIFEST_URL = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/linux_amd64.json"
+DOWNLOAD_PAGE_URL = "https://antigravity.google/download"
+IDE_URL_RE = re.compile(
+    r"https://edgedl\.me\.gvt1\.com/edgedl/release2/j0qc3/antigravity/stable/"
+    r"(\d+\.\d+\.\d+)-(\d+)/linux-x64/Antigravity%20IDE\.tar\.gz"
+)
 
 
 def _compare_versions(left, right):
@@ -64,3 +71,24 @@ def discover_antigravity():
                 "url": urljoin(BASE, str(filename)), "sha256": package["SHA256"],
                 "size": int(package["Size"]), "source_repository": BASE,
                 "upstream_signing_fingerprint": FINGERPRINT}
+
+
+def discover_antigravity_cli():
+    data = get_json(CLI_MANIFEST_URL)
+    cli_version = version(data["version"])
+    url = data["url"]
+    if not url.startswith("https://"):
+        raise ValueError(f"Unexpected Antigravity CLI URL: {url!r}")
+    sha512 = (data.get("sha512") or "").lower()
+    if not re.fullmatch(r"[a-f0-9]{128}", sha512):
+        raise ValueError("Antigravity CLI manifest has no valid SHA512 digest")
+    return {"version": cli_version, "url": url, "sha512": sha512}
+
+
+def discover_antigravity_ide():
+    with request(DOWNLOAD_PAGE_URL) as response:
+        html = response.read().decode("utf-8", errors="replace")
+    match = IDE_URL_RE.search(html)
+    if not match:
+        raise ValueError("Cannot find Linux x64 Antigravity IDE download URL on official download page")
+    return {"version": version(match[1]), "build": match[2], "url": match[0]}

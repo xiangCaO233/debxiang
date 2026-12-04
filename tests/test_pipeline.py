@@ -255,6 +255,8 @@ class SignedRepositoryTests(unittest.TestCase):
                 "clash-verge": ("2.5.7", "2.5.8"),
                 "codex-cli": ("0.161.0-100~debxiang1~trixie", "0.162.1-100~debxiang1~trixie"),
                 "antigravity": ("1.0.0-1763466940", "1.23.2-1776332190"),
+                "antigravity-cli": ("1.5.16-100~debxiang1~trixie", "1.5.23-100~debxiang1~trixie"),
+                "antigravity-ide": ("2.8.0-100~debxiang1~trixie", "2.9.0-100~debxiang1~trixie"),
             }
             expected = {
                 "numeric-order": {"1.9-1", "1.10-1", "2.0-1"},
@@ -264,6 +266,8 @@ class SignedRepositoryTests(unittest.TestCase):
                 "clash-verge": {"2.5.8"},
                 "codex-cli": {"0.162.1-100~debxiang1~trixie"},
                 "antigravity": {"1.23.2-1776332190"},
+                "antigravity-cli": {"1.5.23-100~debxiang1~trixie"},
+                "antigravity-ide": {"2.9.0-100~debxiang1~trixie"},
             }
 
             fixture_number = 0

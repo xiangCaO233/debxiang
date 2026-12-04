@@ -24,6 +24,8 @@ sudo apt update
 | `chatgpt` | 官方 ChatGPT Linux 客户端，保留原始安装包 |
 | `llvm-mingw` | Windows 交叉工具链，包含 Clang、LLD、UCRT sysroot 和 libc++ |
 | `antigravity` | Google Antigravity 官方 Linux 客户端，保留原始安装包 |
+| `antigravity-cli` | Google Antigravity CLI 终端工具，命令为 `agy` |
+| `antigravity-ide` | Google Antigravity IDE 独立桌面应用，命令为 `antigravity-ide` |
 
 ## 添加软件源
 
@@ -65,14 +67,14 @@ sudo apt update
 按需安装，也可以一次安装全部工具：
 
 ```bash
-sudo apt install uv zig ghostty chatgpt codex-cli clash-verge antigravity
+sudo apt install uv zig ghostty chatgpt codex-cli clash-verge antigravity antigravity-cli antigravity-ide
 ```
 
 检查和安装后续更新：
 
 ```bash
 sudo apt update
-sudo apt install --only-upgrade uv zig zig-stable ghostty chatgpt codex-cli clash-verge antigravity
+sudo apt install --only-upgrade uv zig zig-stable ghostty chatgpt codex-cli clash-verge antigravity antigravity-cli antigravity-ide
 ```
 
 APT 不会自动将已安装的软件降级。如果索引过旧导致下载失败，先运行 `sudo apt update` 再重试。

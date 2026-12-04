@@ -6,7 +6,7 @@ from openai_package import discover_chatgpt
 from codex_package import discover_codex
 from clash_package import discover_clash
 from llvm_mingw_package import discover_llvm_mingw
-from antigravity_package import discover_antigravity
+from antigravity_package import discover_antigravity, discover_antigravity_cli, discover_antigravity_ide
 
 
 def latest_tag(tags):
@@ -50,7 +50,9 @@ def discover_ghostty():
 DISCOVERERS = {"uv": discover_uv, "zig": discover_zig, "ghostty": discover_ghostty,
               "chatgpt": discover_chatgpt, "codex-cli": discover_codex, "clash-verge": discover_clash,
               "llvm-mingw": discover_llvm_mingw,
-              "antigravity": discover_antigravity}
+              "antigravity": discover_antigravity,
+              "antigravity-cli": discover_antigravity_cli,
+              "antigravity-ide": discover_antigravity_ide}
 
 
 def discover():

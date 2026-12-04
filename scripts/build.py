@@ -1,12 +1,14 @@
 """Build Debian trixie/amd64 packages inside the dedicated container."""
 import argparse
 from datetime import date, datetime, time, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 from codex_package import install_codex_bundle
 from common import download, extract, get_json, request, run, version
@@ -68,6 +70,23 @@ def runtime_dependencies(root, binary, private_dirs=()):
                  cwd=root, stdout=subprocess.PIPE, text=True)
     shutil.rmtree(root / "debian")
     return next(line.split("=", 1)[1] for line in result.stdout.splitlines() if line.startswith("shlibs:Depends="))
+
+
+def _bundle_dependencies(root, bundle, extra=()):
+    libraries = sorted({path.parent for path in bundle.rglob("*.so*") if path.is_file()})
+    dependencies = set(extra)
+    dynamic = []
+    for path in bundle.rglob("*"):
+        if not path.is_file():
+            continue
+        with path.open("rb") as stream:
+            is_elf = stream.read(4) == b"\x7fELF"
+        if is_elf and "(NEEDED)" in run("readelf", "-d", path, capture_output=True, text=True).stdout:
+            dynamic.append(path)
+    if dynamic:
+        value = runtime_dependencies(root, dynamic, libraries)
+        dependencies.update(value.split(", ") if value else ())
+    return ", ".join(sorted(dependencies))
 
 
 def required_zig(text, zon=""):
@@ -135,25 +154,18 @@ def build(component, metadata, output):
             if not re.fullmatch(r"[a-fA-F0-9]{64}", checksum):
                 raise ValueError("Invalid upstream SHA256 file")
         download(metadata["url"], archive, checksum)
+        if metadata.get("sha512"):
+            with archive.open("rb") as stream:
+                actual_sha512 = hashlib.file_digest(stream, "sha512").hexdigest()
+            if actual_sha512 != metadata["sha512"]:
+                raise ValueError(f"SHA512 mismatch: {metadata['url']}; expected {metadata['sha512']}, received {actual_sha512}")
         if component == "ghostty":
             download(metadata["url"] + ".minisig", work / "source.minisig")
             run("minisign", "-Vm", archive, "-x", work / "source.minisig", "-P", GHOSTTY_KEY)
         if component == "codex-cli":
             root = work / "root"
             bundle = install_codex_bundle(archive, root, metadata)
-            libraries = sorted({path.parent for path in bundle.rglob("*.so*") if path.is_file()})
-            dependencies = {"ca-certificates"}
-            dynamic = []
-            for path in bundle.rglob("*"):
-                if not path.is_file():
-                    continue
-                with path.open("rb") as stream:
-                    is_elf = stream.read(4) == b"\x7fELF"
-                if is_elf and "(NEEDED)" in run("readelf", "-d", path, capture_output=True, text=True).stdout:
-                    dynamic.append(path)
-            if dynamic:
-                value = runtime_dependencies(root, dynamic, libraries)
-                dependencies.update(value.split(", ") if value else ())
+            dependencies = _bundle_dependencies(root, bundle, extra=("ca-certificates",))
             licenses = work / "licenses"
             licenses.mkdir()
             for name in ("LICENSE", "NOTICE"):
@@ -161,8 +173,29 @@ def build(component, metadata, output):
             add_copyright(root, "codex-cli", licenses, "https://github.com/openai/codex")
             shutil.copy2(licenses / "NOTICE", root / "usr/share/doc/codex-cli/NOTICE")
             run(root / "usr/bin/codex", "--version")
-            control(root, "codex-cli", upstream, ", ".join(sorted(dependencies)), "OpenAI Codex command line coding agent")
+            control(root, "codex-cli", upstream, dependencies, "OpenAI Codex command line coding agent")
             package(root, "codex-cli", upstream, output)
+            return
+        if component == "antigravity-cli":
+            extracted = work / "cli"
+            extracted.mkdir()
+            with tarfile.open(archive) as tar:
+                tar.extractall(extracted, filter="data")
+            binary = extracted / "antigravity"
+            if not binary.is_file():
+                raise ValueError("Missing antigravity binary in Antigravity CLI archive")
+            root = work / "root"
+            (root / "usr/bin").mkdir(parents=True)
+            target = root / "usr/bin/agy"
+            shutil.copy2(binary, target)
+            target.chmod(0o755)
+            doc_dir = root / "usr/share/doc/antigravity-cli"
+            doc_dir.mkdir(parents=True)
+            (doc_dir / "copyright").write_text("Upstream: https://antigravity.google\n")
+            dependencies = _bundle_dependencies(root, root / "usr/bin", extra=("ca-certificates",))
+            run(target, "--version")
+            control(root, "antigravity-cli", upstream, dependencies, "Google Antigravity command line coding agent")
+            package(root, "antigravity-cli", upstream, output)
             return
         source = extract(archive, work / "source")
         root = work / "root"
@@ -245,13 +278,44 @@ def build(component, metadata, output):
                 raise ValueError("Ghostty binary does not report the selected stable version")
             control(root, "ghostty", upstream, dependency, "GPU accelerated terminal emulator")
             package(root, "ghostty", upstream, output)
+        elif component == "antigravity-ide":
+            install_dir = root / "usr/share/antigravity-ide"
+            shutil.copytree(source, install_dir, symlinks=True)
+            sandbox = install_dir / "chrome-sandbox"
+            if sandbox.is_file():
+                sandbox.chmod(0o4755)
+            launcher = install_dir / "bin/antigravity-ide"
+            if not launcher.is_file():
+                raise ValueError("Missing bin/antigravity-ide in Antigravity IDE archive")
+            (root / "usr/bin/antigravity-ide").symlink_to("/usr/share/antigravity-ide/bin/antigravity-ide")
+            apps_dir = root / "usr/share/applications"
+            apps_dir.mkdir(parents=True)
+            (apps_dir / "antigravity-ide.desktop").write_text(
+                "[Desktop Entry]\n"
+                "Name=Antigravity IDE\n"
+                "Comment=Google Antigravity standalone IDE\n"
+                "Exec=/usr/bin/antigravity-ide %F\n"
+                "Terminal=false\n"
+                "Type=Application\n"
+                "Categories=Development;IDE;\n"
+                "StartupWMClass=Antigravity IDE\n"
+            )
+            doc_dir = root / "usr/share/doc/antigravity-ide"
+            doc_dir.mkdir(parents=True)
+            (doc_dir / "copyright").write_text(
+                "Upstream: https://antigravity.google\n"
+                "See /usr/share/antigravity-ide/LICENSES.chromium.html for bundled third-party licenses.\n"
+            )
+            dependencies = _bundle_dependencies(root, install_dir, extra=("ca-certificates",))
+            control(root, "antigravity-ide", upstream, dependencies, "Google Antigravity standalone desktop IDE")
+            package(root, "antigravity-ide", upstream, output)
         else:
             raise ValueError(component)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("component", choices=["uv", "zig", "ghostty", "chatgpt", "codex-cli", "clash-verge", llvm_mingw_package.NAME, "antigravity"])
+    parser.add_argument("component", choices=["uv", "zig", "ghostty", "chatgpt", "codex-cli", "clash-verge", llvm_mingw_package.NAME, "antigravity", "antigravity-cli", "antigravity-ide"])
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
